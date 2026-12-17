@@ -1,0 +1,41 @@
+<main class="page">
+  <div class="card">
+    <div class="header">
+      <h1>Your details</h1>
+      <button type="button" (click)="signOut()">Sign out</button>
+    </div>
+
+    @let s = state();
+    @switch (s.status) {
+      @case ('loading') {
+        <p class="status" role="status">Loading your details…</p>
+      }
+      @case ('error') {
+        <div role="alert">
+          <p class="banner">Couldn't load your details.</p>
+        </div>
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      }
+      @case ('loaded') {
+        <dl class="details">
+          <div class="row">
+            <dt>Username</dt>
+            <dd>{{ s.user.username }}</dd>
+          </div>
+          <div class="row">
+            <dt>First name</dt>
+            <dd>{{ s.user.firstName }}</dd>
+          </div>
+          <div class="row">
+            <dt>Last name</dt>
+            <dd>{{ s.user.lastName }}</dd>
+          </div>
+          <div class="row">
+            <dt>Phone number</dt>
+            <dd>{{ s.user.phoneNumber }}</dd>
+          </div>
+        </dl>
+      }
+    }
+  </div>
+</main>

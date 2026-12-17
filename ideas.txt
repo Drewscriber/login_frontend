@@ -1,0 +1,80 @@
+Deploying local projects to AWS with Docker and Kubernetes
+=========================================================
+
+Build the pipeline in layers: Docker images, then a registry, then ECS.
+Move to Kubernetes (EKS) only when you have a concrete reason to.
+
+1. Containerize locally
+-----------------------
+- Write a Dockerfile for each project. Use multi-stage builds so the final
+  image is small and holds no build tools.
+- Use docker compose locally to run the app alongside its dependencies
+  (Postgres, Redis, etc.). That gives you a working copy of production on
+  your laptop.
+- Configure everything through environment variables, never hardcoded
+  values. The same image should run in every environment.
+- On an Apple Silicon Mac, either build with --platform linux/amd64 or
+  deploy to ARM (Graviton) on AWS, which is usually cheaper. Mismatched
+  CPU architecture is the most common "works locally, crashes on AWS" bug.
+
+2. Push images to Amazon ECR
+----------------------------
+ECR is AWS's private image registry. The basic loop:
+
+  aws ecr get-login-password | docker login --username AWS --password-stdin <acct>.dkr.ecr.<region>.amazonaws.com
+  docker build -t myapp .
+  docker tag myapp:latest <acct>.dkr.ecr.<region>.amazonaws.com/myapp:<git-sha>
+  docker push <acct>.dkr.ecr.<region>.amazonaws.com/myapp:<git-sha>
+
+Tag images with the git commit SHA rather than "latest", so every deploy
+can be traced and rolled back.
+
+3. Pick where the containers run
+--------------------------------
+Note: older tutorials send you to App Runner. It stopped accepting new
+customers on April 30, 2026, so skip it.
+
+- ECS Express Mode (start here): give it a container image and it deploys
+  the app on ECS/Fargate with a URL, HTTPS, scaling and logs, at no extra
+  charge. The resources it creates live in your account where you can
+  inspect and extend them. This is the right default for most web apps and
+  APIs.
+- ECS on Fargate (standard mode): the same platform with full control over
+  task definitions, networking, sidecars and background workers. You can
+  grow into this from Express Mode.
+- EKS (Kubernetes): choose it when you need portability across clouds, a
+  team that already knows Kubernetes, many microservices, or
+  Kubernetes-native tooling (Helm, operators, Argo CD). It costs more to
+  run in both money (a cluster fee) and time (upgrades, add-ons, IAM
+  wiring). Running Kubernetes for one or two apps is usually overkill.
+
+4. Define infrastructure as code
+--------------------------------
+Avoid setting things up by clicking in the console. Use Terraform, AWS CDK
+(TypeScript/Python) or CloudFormation. Your VPC, ECR repos, services,
+databases and secrets then become reproducible and reviewable.
+
+5. Automate deploys with CI/CD
+------------------------------
+Use GitHub Actions (or similar): on each push to main, build the image, run
+tests, push to ECR, then update the ECS service. Authenticate with GitHub
+OIDC -> an IAM role, not long-lived AWS access keys. For EKS, the common
+pattern is GitOps: CI pushes the image, and Argo CD or Flux syncs the
+manifests into the cluster.
+
+6. Production basics
+--------------------
+- Store secrets in Secrets Manager or SSM Parameter Store and inject them
+  as environment variables. Never bake them into images.
+- Use managed data stores (RDS, ElastiCache) rather than running databases
+  in containers.
+- Add health check endpoints so the load balancer can replace unhealthy
+  tasks.
+- Send logs to CloudWatch, and set a billing alarm on day one.
+
+Suggested path
+--------------
+Dockerfile + compose locally -> ECR -> ECS Express Mode -> GitHub Actions
+with OIDC -> Terraform or CDK once you have more than one service.
+To learn Kubernetes, practice on a local cluster first (kind or k3d) so you
+aren't paying for EKS while you learn.
