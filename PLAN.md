@@ -5,7 +5,7 @@ their username, first name, last name, and phone number on Screen 2. From
 Screen 1, an "Add user" button opens Screen 3, where a new user is created with
 those same details.
 
-The app will ship as a Docker image deployed to AWS. See "Deployment".
+The app is deployed to Cloudflare Pages as static files. See "Deployment".
 
 This file is self-contained. Work through the steps in order, and tick each box
 only once its "Check" passes.
@@ -16,8 +16,7 @@ only once its "Check" passes.
 automated tests.
 
 **Not included:** the backend, password reset, editing or deleting users, and
-staying signed in after a page refresh. The Docker image and deployment are
-planned later; see "Deployment".
+staying signed in after a page refresh.
 
 ## Environment
 
@@ -171,7 +170,7 @@ src/app/
   login/                         Screen 1
   user/                          Screen 2
   create-user/                   Screen 3
-Dockerfile                       Added later; see "Deployment"
+.github/workflows/deploy.yml     Tests, then deploys to Cloudflare Pages
 ```
 
 ## Steps
@@ -308,40 +307,28 @@ Use Angular's HTTP testing tools to simulate the backend.
 
 ## Deployment
 
-The app will be built into a Docker image and deployed to AWS. The deploy tools
-aren't chosen yet, so this section records only what is decided and what the
-setup must do.
+GitHub Actions deploys the app to Cloudflare Pages. The app is static files, so
+it needs no Docker image or server.
 
-**Decided:**
+- Pull requests to `main` run the tests and a production build.
+- Merging to `main` runs the same checks, then uploads `dist/my-app/browser` to
+  the Pages project `login-frontend`.
+- The deploy stops if the development sample data is in the build.
+- Pages provides HTTPS, and serves `index.html` for app pages such as `/user`, so
+  a refresh or direct link works. Don't add a top-level `404.html`, which turns
+  that off.
 
-- Package the production build (`ng build`) as a Docker image.
-- Deploy that image to AWS. It doesn't need Kubernetes.
+The workflow needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as secrets
+in the GitHub `production` environment, which must be limited to `main`.
 
-**To decide:**
-
-- The deploy tools, such as the CI/CD system that builds and deploys the image.
-- Where the image is stored, such as Amazon ECR.
-- Which AWS service runs the container, and how traffic reaches it, such as a
-  load balancer.
-- How the backend is deployed alongside the front end.
-
-**Whatever is chosen must:**
-
-- Serve the files from `dist/my-app/browser` from a small web server in the
-  image.
-- Serve `index.html` for app pages such as `/user` and `/create-user`, so a
-  refresh or direct link works.
-- Forward `/api` to the backend with the `/api` prefix removed, the same way
-  `proxy.conf.json` does in development.
-- Use HTTPS.
-- Use the production build only, so the test login and sample data stay out of
-  the image.
+**Still to do:** Pages hosts only the front end. Once the backend is hosted, add
+a Pages Function that forwards `/api` to it with the `/api` prefix removed, the
+same way `proxy.conf.json` does in development. Real sign-in won't work in
+production until then.
 
 ## Afterward, with the real backend
 
 - [ ] Compare the real responses with "API contract" and fix any differences.
 - [ ] Test a valid login, a wrong password, and an expired token.
 - [ ] Test creating a user, a taken username, and signing in as the new user.
-- [ ] Once the deploy tools are chosen, add steps to this plan for the
-  Dockerfile, the AWS setup, and the pipeline. They must meet the requirements
-  in "Deployment".
+- [ ] Host the backend, then forward `/api` to it as described in "Deployment".
